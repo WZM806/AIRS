@@ -6,24 +6,25 @@ AIRS restores multi-scale SAM3 features through feature decoupling, region graph
 
 *LaRS validation predictions from the epoch-21 checkpoint (seed 0). Colors distinguish individual obstacles within each scene.*
 
-## Weights
+## Setup
 
-| Model | Source | Local path |
-|---|---|---|
-| Frozen SAM3 | [Meta · request access](https://huggingface.co/facebook/sam3) | `checkpoints/sam3.pt` |
-| AIRS (epoch 21, seed 0) | [Download AIRS.pth](https://github.com/WZM806/AIRS/releases/download/v1.0.0/AIRS.pth) | `checkpoints/AIRS.pth` |
+The training and evaluation code is available now. We plan to release the trained AIRS weights after the paper is accepted.
 
-Download the original `sam3.pt` separately from Meta. `AIRS.pth` contains the AIRS module, the category head with its normalization statistics, and the static component calibrator. It contains no SAM3 weights.
+Download the original `sam3.pt` from [Meta](https://huggingface.co/facebook/sam3) and place it in `checkpoints/`. SAM3 stays frozen during AIRS training.
 
-## Quick start
-
-Use Linux, Python 3.10 and a CUDA GPU. Place both checkpoints in the paths above and run from the repository root.
+Use Linux, Python 3.10 and a CUDA GPU. Run from the repository root.
 
 ```bash
 python -m pip install torch==2.5.1 torchvision==0.20.1 --index-url https://download.pytorch.org/whl/cu124
 python -m pip install -r requirements.txt
-python scripts/infer_lars.py --sam3-checkpoint checkpoints/sam3.pt --weights checkpoints/AIRS.pth \
-  --input /path/to/image.jpg --output outputs/demo --visualize
+```
+
+## Inference
+
+Follow the [training instructions](TRAINING.md) to fit AIRS, the category head and the static calibrator. In the same shell, use the `weights` array defined in [LaRS validation](TRAINING.md#lars-validation) to visualize predictions on a new image.
+
+```bash
+python scripts/infer_lars.py "${weights[@]}" --input /path/to/image.jpg --output outputs/demo --visualize
 ```
 
 Open `outputs/demo/visualizations/` for overlays. The same run writes scored masks to `instances.json`, panoptic PNGs to `panoptic/` and three-class maps to `semantic_rgb/`. Input may also be a flat directory of images with unique stems. Use a fresh output directory for each run.
