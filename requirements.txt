@@ -1,0 +1,26 @@
+# Install CUDA-compatible PyTorch and torchvision first.
+numpy>=1.26,<2
+scipy
+opencv-python<4.12
+Pillow
+pycocotools
+PyYAML
+hydra-core
+omegaconf
+submitit
+tensorboard
+zstandard
+torchmetrics
+fvcore
+fairscale
+scikit-image
+scikit-learn
+einops
+decord
+psutil
+pytest
+pandas
+yacs
+matplotlib
+
+-e vendor/sam3

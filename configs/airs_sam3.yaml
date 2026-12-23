@@ -1,0 +1,461 @@
+paths:
+  workspace_root: ${oc.env:AIRS_REPO}
+  comparison_root: ${oc.env:AIRS_REPO}
+  lars_images_root: ${oc.env:LARS_IMAGES}
+  airs_data_root: ${oc.env:AIRS_DATA}
+  experiment_log_dir: ${oc.env:AIRS_OUTPUT}
+  checkpoint_path: ${oc.env:SAM3_CHECKPOINT}
+  bpe_path: ${oc.env:AIRS_REPO}/vendor/sam3/sam3/assets/bpe_simple_vocab_16e6.txt.gz
+scratch:
+  resolution: 1008
+  train_norm_mean:
+  - 0.5
+  - 0.5
+  - 0.5
+  train_norm_std:
+  - 0.5
+  - 0.5
+  - 0.5
+  max_ann_per_img: 400
+  train_batch_size: 2
+  val_batch_size: 1
+  num_train_workers: 0
+  num_val_workers: 0
+  hybrid_repeats: 1
+  enable_segmentation: true
+  gather_pred_via_filesys: false
+  use_presence_eval: true
+  scale_by_find_batch_size: true
+  collate_fn:
+    _target_: sam3.train.data.collator.collate_fn_api_with_chunking
+    _partial_: true
+    repeats: 1
+    dict_key: all
+    with_seg_masks: true
+    num_chunks: 2
+  collate_fn_val:
+    _target_: sam3.train.data.collator.collate_fn_api
+    _partial_: true
+    repeats: 1
+    dict_key: lars
+    with_seg_masks: true
+  original_box_postprocessor:
+    _target_: sam3.eval.postprocessors.PostProcessImage
+    max_dets_per_img: -1
+    use_original_ids: true
+    use_original_sizes_box: true
+    use_presence: true
+  sam3_style_mask_postprocessor:
+    _target_: sam3.eval.postprocessors.PostProcessImage
+    max_dets_per_img: -1
+    iou_type: segm
+    use_original_ids: true
+    use_original_sizes_box: true
+    use_original_sizes_mask: true
+    convert_mask_to_rle: true
+    always_interpolate_masks_on_gpu: false
+    detection_threshold: 0.3
+    use_presence: true
+  matcher:
+    _target_: sam3.train.matcher.BinaryHungarianMatcherV2
+    focal: true
+    cost_class: 2.0
+    cost_bbox: 5.0
+    cost_giou: 2.0
+    alpha: 0.25
+    gamma: 2
+    stable: false
+airs_lars:
+  train_transforms:
+  - _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+    transforms:
+    - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+      query_filter:
+        _target_: sam3.train.transforms.filter_query_transforms.FilterCrowds
+    - _target_: sam3.train.transforms.point_sampling.RandomizeInputBbox
+      box_noise_std: 0.1
+      box_noise_max: 20
+    - _target_: sam3.train.transforms.segmentation.DecodeRle
+    - _target_: sam3.train.transforms.basic_for_api.RandomResizeAPI
+      sizes: 1008
+      max_size: 1008
+      square: true
+      consistent_transform: false
+    - _target_: sam3.train.transforms.basic_for_api.PadToSizeAPI
+      size: 1008
+      consistent_transform: false
+    - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+    - _target_: sam3.train.transforms.basic_for_api.ReflectionHardAugment
+      start_p: 0.1
+      end_p: 0.45
+      ramp_epochs: 4
+      max_highlights: 5
+      max_occlusion_fraction: 0.06
+    - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+      query_filter:
+        _target_: sam3.train.transforms.filter_query_transforms.FilterEmptyTargets
+    - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+      mean:
+      - 0.5
+      - 0.5
+      - 0.5
+      std:
+      - 0.5
+      - 0.5
+      - 0.5
+    - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+      query_filter:
+        _target_: sam3.train.transforms.filter_query_transforms.FilterEmptyTargets
+  - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+    query_filter:
+      _target_: sam3.train.transforms.filter_query_transforms.FilterFindQueriesWithTooManyOut
+      max_num_objects: 400
+  val_transforms:
+  - _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+    transforms:
+    - _target_: sam3.train.transforms.segmentation.DecodeRle
+    - _target_: sam3.train.transforms.basic_for_api.RandomResizeAPI
+      sizes: 1008
+      max_size: 1008
+      square: true
+      consistent_transform: false
+    - _target_: sam3.train.transforms.basic_for_api.PadToSizeAPI
+      size: 1008
+      consistent_transform: false
+    - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+    - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+      mean:
+      - 0.5
+      - 0.5
+      - 0.5
+      std:
+      - 0.5
+      - 0.5
+      - 0.5
+  loss:
+    _target_: sam3.train.loss.sam3_loss.AirsSam3LossWrapper
+    matcher:
+      _target_: sam3.train.matcher.BinaryHungarianMatcherV2
+      focal: true
+      cost_class: 2.0
+      cost_bbox: 5.0
+      cost_giou: 2.0
+      alpha: 0.25
+      gamma: 2
+      stable: false
+    o2m_weight: 2.0
+    o2m_matcher:
+      _target_: sam3.train.matcher.BinaryOneToManyMatcher
+      alpha: 0.3
+      threshold: 0.4
+      topk: 4
+    use_o2m_matcher_on_o2m_aux: false
+    loss_fns_find:
+    - _target_: sam3.train.loss.loss_fns.Boxes
+      weight_dict:
+        loss_bbox: 5.0
+        loss_giou: 2.0
+    - _target_: sam3.train.loss.loss_fns.IABCEMdetr
+      weak_loss: false
+      weight_dict:
+        loss_ce: 20.0
+        presence_loss: 20.0
+      pos_weight: 10.0
+      alpha: 0.25
+      gamma: 2
+      use_presence: true
+      pos_focal: false
+      pad_n_queries: 200
+      pad_scale_pos: 1.0
+    - _target_: sam3.train.loss.loss_fns.Masks
+      focal_alpha: 0.25
+      focal_gamma: 2.0
+      weight_dict:
+        loss_mask: 200.0
+        loss_dice: 10.0
+      compute_aux: false
+    - _target_: sam3.train.loss.loss_fns.BoundaryMasks
+      boundary_kernel_size: 3
+      weight_dict:
+        loss_boundary: 0.1
+      compute_aux: false
+    airs_weight_dict:
+      loss_airs_ins: 1.0
+      loss_airs_ref: 0.1
+      loss_airs_distill: 0.5
+      loss_airs_memory: 0.2
+      loss_airs_consistency: 0.1
+      loss_airs_scale_consistency: 0.1
+    max_airs_aux_to_main_ratio: 0.3
+    require_nonzero_main_loss: true
+    loss_fn_semantic_seg: null
+    scale_by_find_batch_size: true
+trainer:
+  _target_: sam3.train.trainer.Trainer
+  skip_saving_ckpts: false
+  empty_gpu_mem_cache_after_eval: true
+  skip_first_val: true
+  max_epochs: 21
+  # Historical seed multiplier and native progress denominator.
+  seed_horizon: 6
+  progress_horizon: 60
+  accelerator: cuda
+  seed_value: 0
+  val_epoch_freq: 1
+  mode: train_only
+  gradient_accumulation_steps: 2
+  distributed:
+    enabled: false
+    backend: gloo
+    find_unused_parameters: true
+    gradient_as_bucket_view: true
+  cuda:
+    allow_tf32: true
+    matmul_allow_tf32: true
+    cudnn_allow_tf32: true
+  loss:
+    all:
+      _target_: sam3.train.loss.sam3_loss.AirsSam3LossWrapper
+      matcher:
+        _target_: sam3.train.matcher.BinaryHungarianMatcherV2
+        focal: true
+        cost_class: 2.0
+        cost_bbox: 5.0
+        cost_giou: 2.0
+        alpha: 0.25
+        gamma: 2
+        stable: false
+      o2m_weight: 2.0
+      o2m_matcher:
+        _target_: sam3.train.matcher.BinaryOneToManyMatcher
+        alpha: 0.3
+        threshold: 0.4
+        topk: 4
+      use_o2m_matcher_on_o2m_aux: false
+      loss_fns_find:
+      - _target_: sam3.train.loss.loss_fns.Boxes
+        weight_dict:
+          loss_bbox: 5.0
+          loss_giou: 2.0
+      - _target_: sam3.train.loss.loss_fns.IABCEMdetr
+        weak_loss: false
+        weight_dict:
+          loss_ce: 20.0
+          presence_loss: 20.0
+        pos_weight: 10.0
+        alpha: 0.25
+        gamma: 2
+        use_presence: true
+        pos_focal: false
+        pad_n_queries: 200
+        pad_scale_pos: 1.0
+      - _target_: sam3.train.loss.loss_fns.Masks
+        focal_alpha: 0.25
+        focal_gamma: 2.0
+        weight_dict:
+          loss_mask: 200.0
+          loss_dice: 10.0
+        compute_aux: false
+      - _target_: sam3.train.loss.loss_fns.BoundaryMasks
+        boundary_kernel_size: 3
+        weight_dict:
+          loss_boundary: 0.1
+        compute_aux: false
+      airs_weight_dict:
+        loss_airs_ins: 1.0
+        loss_airs_ref: 0.1
+        loss_airs_distill: 0.5
+        loss_airs_memory: 0.2
+        loss_airs_consistency: 0.1
+        loss_airs_scale_consistency: 0.1
+      max_airs_aux_to_main_ratio: 0.3
+      require_nonzero_main_loss: true
+      loss_fn_semantic_seg: null
+      scale_by_find_batch_size: true
+    default:
+      _target_: sam3.train.loss.sam3_loss.DummyLoss
+  data:
+    train:
+      _target_: sam3.train.data.torch_dataset.TorchDataset
+      dataset:
+        _target_: sam3.train.data.sam3_image_dataset.Sam3ImageDataset
+        limit_ids: null
+        transforms:
+        - _target_: sam3.train.transforms.basic_for_api.ComposeAPI
+          transforms:
+          - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+            query_filter:
+              _target_: sam3.train.transforms.filter_query_transforms.FilterCrowds
+          - _target_: sam3.train.transforms.point_sampling.RandomizeInputBbox
+            box_noise_std: 0.1
+            box_noise_max: 20
+          - _target_: sam3.train.transforms.segmentation.DecodeRle
+          - _target_: sam3.train.transforms.basic_for_api.RandomResizeAPI
+            sizes: 1008
+            max_size: 1008
+            square: true
+            consistent_transform: false
+          - _target_: sam3.train.transforms.basic_for_api.PadToSizeAPI
+            size: 1008
+            consistent_transform: false
+          - _target_: sam3.train.transforms.basic_for_api.ToTensorAPI
+          - _target_: sam3.train.transforms.basic_for_api.ReflectionHardAugment
+            start_p: 0.1
+            end_p: 0.45
+            ramp_epochs: 4
+            max_highlights: 5
+            max_occlusion_fraction: 0.06
+          - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+            query_filter:
+              _target_: sam3.train.transforms.filter_query_transforms.FilterEmptyTargets
+          - _target_: sam3.train.transforms.basic_for_api.NormalizeAPI
+            mean:
+            - 0.5
+            - 0.5
+            - 0.5
+            std:
+            - 0.5
+            - 0.5
+            - 0.5
+          - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+            query_filter:
+              _target_: sam3.train.transforms.filter_query_transforms.FilterEmptyTargets
+        - _target_: sam3.train.transforms.filter_query_transforms.FlexibleFilterFindGetQueries
+          query_filter:
+            _target_: sam3.train.transforms.filter_query_transforms.FilterFindQueriesWithTooManyOut
+            max_num_objects: 400
+        load_segmentation: true
+        max_ann_per_img: 400
+        multiplier: 1
+        max_train_queries: 64
+        max_val_queries: 64
+        training: true
+        use_caching: false
+        coco_json_loader:
+          _target_: sam3.train.data.coco_json_loaders.COCO_FROM_JSON
+          include_negatives: false
+          category_chunk_size: 8
+          _partial_: true
+        img_folder: ${oc.env:LARS_IMAGES}/train/images
+        ann_file: ${oc.env:AIRS_DATA}/lars/train.json
+        difficulty_csv: ${oc.env:AIRS_DIFFICULTY_CSV}
+        hard_sampling_start_epoch: 2
+        hard_sampling_ramp_epochs: 3
+        hard_sampling_max_weight: 2.5
+        dense_semantic_root: ${oc.env:LARS_ANNOTATIONS}/train/semantic_masks
+      shuffle: true
+      batch_size: 2
+      num_workers: 0
+      pin_memory: true
+      drop_last: true
+      enable_distributed_sampler: false
+      collate_fn:
+        _target_: sam3.train.data.collator.collate_fn_api_with_chunking
+        _partial_: true
+        repeats: 1
+        dict_key: all
+        with_seg_masks: true
+        num_chunks: 2
+    val: null
+  model:
+    _target_: sam3.model_builder.build_sam3_image_model
+    bpe_path: ${oc.env:AIRS_REPO}/vendor/sam3/sam3/assets/bpe_simple_vocab_16e6.txt.gz
+    checkpoint_path: ${oc.env:SAM3_CHECKPOINT}
+    device: cpu
+    eval_mode: false
+    enable_segmentation: true
+    enable_airs: true
+    freeze_sam3: true
+    train_mask_decoder: false
+    airs_return_debug: false
+    airs_cfg:
+      dim: 256
+      graph_size: 16
+      memory_size: 32
+      memory_topk: 4
+      use_decoupler: true
+      use_graph: true
+      use_memory: true
+      airs_fusion_alpha: 1.0
+      fusion_interface: zero_gate
+      num_fpn_scales: 3
+      fusion_gate_init: 0.02
+      fusion_gate_max: 0.3
+      graph_node_mode: proposal
+      use_teacher_proposals: true
+      teacher_proposal_score_threshold: 0.2
+      teacher_proposal_max_per_image: 64
+      graph_iou_threshold: 0.35
+      graph_edge_mode: legacy
+      graph_residual_strength: 1.0
+      use_dbscan: false
+      dbscan_eps: 0.35
+      dbscan_min_samples: 2
+      memory_mode: learnable
+      memory_residual_strength: 1.0
+      memory_reliability_mode: none
+      dense_tri_class_loss_weight: 1.0
+      dense_tri_class_dice_weight: 1.0
+      dense_tri_class_prompts:
+      - obstacle
+      - water
+      - sky
+      dense_tri_class_boundary_weight: 0.2
+      scale_delta_consistency_enabled: true
+  meters: null
+  optim:
+    amp:
+      enabled: true
+      amp_dtype: bfloat16
+    optimizer:
+      _target_: torch.optim.AdamW
+      lr: 5.0e-05
+      weight_decay: 0.05
+    options: null
+    param_group_modifiers: null
+    gradient_clip:
+      _target_: sam3.train.optim.optimizer.GradientClipper
+      max_norm: 0.1
+      norm_type: 2
+  checkpoint:
+    save_dir: ${oc.env:AIRS_OUTPUT}/checkpoints
+    save_freq: 0
+    resume_from: null
+    save_list:
+    - 6
+    - 9
+    - 12
+    - 15
+    - 18
+    - 21
+    skip_saving_parameters:
+    - backbone.*
+    - geometry_encoder.*
+    - transformer.*
+    - segmentation_head.*
+    - dot_prod_scoring.*
+  logging:
+    tensorboard_writer:
+      _target_: sam3.train.utils.logger.make_tensorboard_logger
+      log_dir: ${oc.env:AIRS_OUTPUT}/tensorboard
+      flush_secs: 120
+      should_log: true
+    wandb_writer: null
+    log_dir: ${oc.env:AIRS_OUTPUT}/logs
+    log_freq: 8
+launcher:
+  num_nodes: 1
+  gpus_per_node: 1
+  experiment_log_dir: ${oc.env:AIRS_OUTPUT}
+  multiprocessing_context: spawn
+submitit:
+  account: null
+  partition: null
+  qos: null
+  timeout_hour: 12
+  use_cluster: false
+  cpus_per_task: 4
+  port_range:
+  - 10000
+  - 65000
+  constraint: null

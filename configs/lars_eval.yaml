@@ -1,0 +1,8 @@
+# Set DATASET_ROOT to lars_v1.0.0_annotations/val.
+MODE: panoptic
+PATHS:
+  DATASET_ROOT: /path/to/LaRS/lars_v1.0.0_annotations/val
+DATASET:
+  SUBSET_LIST: image_list.txt
+PROGRESS:
+  METRICS: [PQ, PQ_st, sem_F1]
